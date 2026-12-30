@@ -6,6 +6,12 @@ workflows:
     environment:
       xcode: latest
       ios_signing:
+        provisioning_profiles:
+          - cm_lf_app
+          - cm_lf_live
+          - cm_lf_notifications
+          - cm_lf_watch
+          - cm_lf_widgets
         certificates:
           - cm_loopfollow_trio
       groups:
@@ -30,32 +36,14 @@ workflows:
           a = s.index("    ensure_notification_service_identifier_exists", start)
           b = s.index("    update_code_signing_settings(", a)
           assert "match(" in s[a:b] and "lane :" not in s[a:b]
-          s = s[:a] + """require \"openssl\"
-          require \"base64\"
-          identities = IO.popen([\"security\", \"find-identity\", \"-v\", \"-p\", \"codesigning\"], &:read)
-          hashes = identities.lines.select { |line| line.include?(\"Apple Distribution:\") && line.include?(\"(#{TEAMID})\") }.map { |line| line.split[1] }
-          UI.user_error!(\"Expected one Codemagic distribution identity\") unless hashes.size == 1
-          cert = Spaceship::ConnectAPI::Certificate.all.find do |item|
-            item.certificate_content && OpenSSL::Digest::SHA1.hexdigest(Base64.decode64(item.certificate_content)).upcase == hashes.first.upcase
-          end
-          UI.user_error!(\"Distribution certificate not found\") unless cert
-          mapping = {}
-          ids = [APP_IDENTIFIER, LA_IDENTIFIER, NOTIFICATION_SERVICE_IDENTIFIER, WATCH_IDENTIFIER, WATCH_WIDGETS_IDENTIFIER]
-          bundles = ids.map { |id| Spaceship::ConnectAPI::BundleId.find(id) }
-          UI.user_error!(\"Missing existing LoopFollow identifier\") if bundles.any?(&:nil?)
-          ids.zip(bundles).each do |id, bundle|
-            name = \"CM #{cert.id} #{id}\"
-            profile = Spaceship::ConnectAPI::Profile.all(filter: {name: name}).find { |p| p.name == name }
-            if profile
-              UI.user_error!(\"Codemagic profile inactive\") unless profile.profile_state == \"ACTIVE\"
-            else
-              profile = Spaceship::ConnectAPI::Profile.create(name: name, profile_type: \"IOS_APP_STORE\", bundle_id_id: bundle.id, certificate_ids: [cert.id])
-            end
-            path = File.join(GITHUB_WORKSPACE, \"#{profile.id}.mobileprovision\")
-            File.binwrite(path, Base64.decode64(profile.profile_content))
-            install_provisioning_profile(path: path)
-            mapping[id] = name
-          end\n""" + s[b:]
+          s = s[:a] + """mapping = {
+            APP_IDENTIFIER => "CM LoopFollow 20261230",
+            LA_IDENTIFIER => "CM LoopFollow Live 20261230",
+            NOTIFICATION_SERVICE_IDENTIFIER => "CM LoopFollow Notifications 20261230",
+            WATCH_IDENTIFIER => "CM LoopFollow Watch 20261230",
+            WATCH_WIDGETS_IDENTIFIER => "CM LoopFollow Widgets 20261230"
+          }
+          """ + s[b:]
           s = s.replace("setup_ci if ENV['CI']", "nil").replace('code_sign_identity: "iPhone Distribution"', 'code_sign_identity: "Apple Distribution"')
           p.write_text(s)
           PY
