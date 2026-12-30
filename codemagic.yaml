@@ -1,0 +1,67 @@
+workflows:
+  archive:
+    name: LoopFollow signed build only
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment:
+      xcode: latest
+      groups:
+        - ios_signing
+    scripts:
+      - name: Prepare and build LoopFollow
+        script: |
+          #!/bin/bash
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          [[ "$CM_BRANCH" == codemagic ]] || { echo "Select codemagic"; exit 1; }
+          xcodebuild -version
+          xcodebuild -version | grep -Eq '^Xcode 27\.' || { echo "Select an Xcode 27 image"; exit 1; }
+          for key in TEAMID GH_PAT FASTLANE_KEY_ID FASTLANE_ISSUER_ID FASTLANE_KEY MATCH_PASSWORD; do
+            [[ -n "${!key:-}" ]] || { echo "Missing $key"; exit 1; }
+          done
+          export CI=true GITHUB_WORKSPACE="$PWD" GITHUB_REPOSITORY_OWNER=bvpmiranda-org
+          export GITHUB_SERVER_URL=https://github.com GITHUB_REPOSITORY=bvpmiranda-org/LoopFollow GITHUB_REF_NAME=codemagic
+          git submodule update --init --recursive
+          bundle config set --local path vendor/bundle
+          bundle install
+          printer="$(bundle show fastlane)/match/lib/match/table_printer.rb"
+          test -f "$printer"
+          sed -i '' '/puts(Terminal::Table.new(params))/d' "$printer"
+          bundle exec fastlane build_LoopFollow
+          test -s LoopFollow.ipa
+    artifacts:
+      - "LoopFollow.ipa"
+  testflight:
+    name: LoopFollow build and upload to TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    environment:
+      xcode: latest
+      groups:
+        - ios_signing
+    scripts:
+      - name: Prepare and build LoopFollow and upload to TestFlight
+        script: |
+          #!/bin/bash
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          [[ "$CM_BRANCH" == codemagic ]] || { echo "Select codemagic"; exit 1; }
+          xcodebuild -version
+          xcodebuild -version | grep -Eq '^Xcode 27\.' || { echo "Select an Xcode 27 image"; exit 1; }
+          for key in TEAMID GH_PAT FASTLANE_KEY_ID FASTLANE_ISSUER_ID FASTLANE_KEY MATCH_PASSWORD; do
+            [[ -n "${!key:-}" ]] || { echo "Missing $key"; exit 1; }
+          done
+          export CI=true GITHUB_WORKSPACE="$PWD" GITHUB_REPOSITORY_OWNER=bvpmiranda-org
+          export GITHUB_SERVER_URL=https://github.com GITHUB_REPOSITORY=bvpmiranda-org/LoopFollow GITHUB_REF_NAME=codemagic
+          git submodule update --init --recursive
+          bundle config set --local path vendor/bundle
+          bundle install
+          printer="$(bundle show fastlane)/match/lib/match/table_printer.rb"
+          test -f "$printer"
+          sed -i '' '/puts(Terminal::Table.new(params))/d' "$printer"
+          bundle exec fastlane build_LoopFollow
+          test -s LoopFollow.ipa
+          bundle exec fastlane release
+    artifacts:
+      - "LoopFollow.ipa"
+
